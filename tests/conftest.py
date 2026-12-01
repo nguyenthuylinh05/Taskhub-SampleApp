@@ -12,11 +12,8 @@ import redis as redis_sync
 import redis.asyncio as redis
 from alembic import command
 from alembic.config import Config
+from app.core import database
 from app.core.config import settings
-from app.core.database import (
-    get_db_session,
-    invalidate_registered_project_cache_versions,
-)
 from app.main import app
 from app.models import User, UserRole, Workspace, WorkspaceRole, workspace_members
 from fastapi.testclient import TestClient
@@ -402,23 +399,12 @@ def client(
         expire_on_commit=False,
     )
 
-    async def override_get_db_session() -> AsyncGenerator[AsyncSession, None]:
-        async with test_session_factory() as session:
-            try:
-                yield session
-                await session.commit()
-                await invalidate_registered_project_cache_versions(session)
-            except Exception:
-                await session.rollback()
-                raise
-
-    app.dependency_overrides[get_db_session] = override_get_db_session
-
     try:
-        with TestClient(app) as test_client:
-            yield test_client
+        with pytest.MonkeyPatch.context() as session_patch:
+            session_patch.setattr(database, "AsyncSessionLocal", test_session_factory)
+            with TestClient(app) as test_client:
+                yield test_client
     finally:
-        app.dependency_overrides.clear()
         anyio.run(test_engine.dispose)
 
 

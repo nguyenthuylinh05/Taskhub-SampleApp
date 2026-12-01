@@ -1,13 +1,18 @@
 """Task-list cache invalidation and transaction safety tests."""
 
 from collections.abc import Callable
+from unittest.mock import AsyncMock
 
+import app.core.redis as redis_module
 import pytest
 import redis as redis_sync
 from app.core.config import settings
-from app.core.database import register_project_cache_invalidation
+from app.core.database import (
+    invalidate_registered_project_cache_versions,
+    register_project_cache_invalidation,
+)
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 
 @pytest.fixture
@@ -206,6 +211,35 @@ def test_project_and_workspace_deletion_increment_versions(
 
 
 @pytest.mark.asyncio
+async def test_project_invalidation_failure_does_not_skip_other_projects(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    attempted: list[int] = []
+    invalidated: list[int] = []
+
+    async def increment(project_id: int) -> None:
+        attempted.append(project_id)
+        if len(attempted) == 1:
+            raise TimeoutError("private Redis diagnostic")
+        invalidated.append(project_id)
+
+    monkeypatch.setattr(redis_module, "increment_task_list_cache_version", increment)
+    async with AsyncSession() as session:
+        for project_id in (101, 102, 103, 101):
+            register_project_cache_invalidation(session, project_id)
+        await invalidate_registered_project_cache_versions(session)
+        await invalidate_registered_project_cache_versions(session)
+
+    assert len(attempted) == 3
+    assert set(attempted) == {101, 102, 103}
+    assert invalidated == attempted[1:]
+    assert f"project_id={attempted[0]} error_type=TimeoutError" in caplog.text
+    assert "private Redis diagnostic" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
+@pytest.mark.asyncio
 async def test_registered_invalidation_does_not_run_on_database_rollback(
     task_cache_redis: redis_sync.Redis,
 ) -> None:
@@ -233,24 +267,20 @@ async def test_registered_invalidation_does_not_run_on_database_rollback(
 
 def test_redis_invalidation_failure_does_not_fail_mutation(
     client: TestClient,
-    task_cache_redis: redis_sync.Redis,
     register_and_login: Callable[[], tuple[int, dict[str, str]]],
     create_test_workspace: Callable[[dict[str, str]], int],
     create_test_project: Callable[[dict[str, str], int], int],
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     _, headers = register_and_login()
     workspace_id = create_test_workspace(headers)
     project_id = create_test_project(headers, workspace_id)
 
-    from unittest.mock import AsyncMock
-
-    import app.core.redis as redis_module
-
     monkeypatch.setattr(
         redis_module.redis_client,
         "incr",
-        AsyncMock(side_effect=TimeoutError("Redis invalidation timeout")),
+        AsyncMock(side_effect=TimeoutError("private Redis diagnostic")),
     )
 
     created = client.post(
@@ -259,3 +289,6 @@ def test_redis_invalidation_failure_does_not_fail_mutation(
         json={"title": "Redis failure remains successful"},
     )
     assert created.status_code == 201
+    assert f"project_id={project_id} error_type=TimeoutError" in caplog.text
+    assert "private Redis diagnostic" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
