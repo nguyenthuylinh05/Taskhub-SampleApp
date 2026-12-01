@@ -59,9 +59,13 @@ def send_task_assignment_email(
                 if settings.SMTP_USE_STARTTLS:
                     smtp.starttls(context=ssl.create_default_context())
                 _authenticate_and_send(smtp, settings, message)
-    except Exception:
-        # SMTP exceptions can contain server diagnostics. Log only the task ID.
-        logger.error("Task assignment email delivery failed for task_id=%s", task_id)
+    except Exception as exc:
+        # SMTP exception messages can contain sensitive server diagnostics.
+        logger.error(
+            "Task assignment email failed for task_id=%s error_type=%s",
+            task_id,
+            type(exc).__name__,
+        )
 
 
 def _authenticate_and_send(

@@ -2,7 +2,7 @@
 
 A RESTful Task Management API built with **FastAPI**, **SQLAlchemy 2.x**, **PostgreSQL**, and **Redis**.
 
-TaskHub provides authentication, workspace and project management, task assignment, labels, comments, role-based access control (RBAC), task filtering, pagination, caching, and background email notifications.
+TaskHub provides JWT authentication, system- and workspace-level access control, and APIs for managing users, workspaces, projects, tasks, labels, and comments. It supports workspace member role changes, task search and filtering, Redis-backed task lists, and background assignment emails.
 
 The application follows a layered architecture and uses asynchronous database operations to provide a maintainable and extensible backend.
 
@@ -16,26 +16,26 @@ The application follows a layered architecture and uses asynchronous database op
 - Refresh token rotation and revocation using Redis.
 - Secure password hashing with Argon2.
 - Retrieve and update the current user's profile.
-- Change password.
-- Administrative user management.
+- Change passwords and attempt to revoke existing refresh sessions after the password is saved.
+- List, create, retrieve, update, and delete users through system ADMIN endpoints.
 
 ### Workspace Management
 - Create, retrieve, update, and delete workspaces.
 - List accessible workspaces with pagination.
 - Add, list, and remove workspace members.
 - Manage workspace access through OWNER, EDITOR, and VIEWER roles.
-- Restrict workspace updates and membership management to authorized owners.
+- Change existing members between EDITOR and VIEWER with OWNER access. System ADMINs have effective OWNER access.
 
 ### Project Management
 - Create, retrieve, update, list, and delete projects.
 - Organize projects within workspaces.
 - Control project access through workspace permissions.
-- Archive projects.
-- Restrict write operations on archived projects where applicable.
+- Archive projects by updating their status to `ARCHIVED`.
+- Restrict task, label, and comment writes in archived projects.
 
 ### Task Management
-- Create, retrieve through project task lists, update, and delete tasks.
-- Assign tasks to workspace members.
+- Create, list, update, and delete tasks.
+- Assign tasks to the workspace owner or an eligible member with write access, and clear assignments through task updates.
 - Manage task status, priority, and due dates.
 - Search tasks by title and description.
 - Filter tasks by status, priority, and assignee.
@@ -53,15 +53,19 @@ The application follows a layered architecture and uses asynchronous database op
 ### Caching
 - Cache task-list responses using Redis.
 - Include project, user, filters, search, pagination, and cache version in cache keys.
-- Invalidate cached results after relevant data mutations.
-- Fall back to PostgreSQL when Redis cache operations fail.
+- Advance affected project cache versions after successful database commits.
+- Fall back to PostgreSQL when cached task lists are unavailable.
 - Check resource authorization before accessing cached data.
 
 ### Background Notifications
 - Send email notifications when a task is assigned or reassigned.
-- Execute email delivery using FastAPI background tasks.
+- Schedule delivery with FastAPI background tasks after the database commits, even if cache invalidation fails.
 - Configure SMTP through environment variables.
 - Keep task creation and assignment successful even when email delivery fails.
+
+### Request Logging and Error Handling
+- Log HTTP methods, paths, status codes, timings, and request IDs through ASGI middleware.
+- Return consistent JSON responses for application errors and a generic response for unexpected server errors.
 
 ### API Documentation and Deployment
 - Interactive Swagger UI.
@@ -78,7 +82,7 @@ The application follows a layered architecture and uses asynchronous database op
 | Category | Technology |
 |---|---|
 | Language | Python 3.12+ |
-| Web Framework | FastAPI |
+| Web Framework | FastAPI 0.121+ |
 | Data Validation | Pydantic v2 |
 | ORM | SQLAlchemy 2.x (Async) |
 | Database | PostgreSQL 16 |
@@ -88,7 +92,7 @@ The application follows a layered architecture and uses asynchronous database op
 | Password Hashing | pwdlib (Argon2) |
 | Containerization | Docker & Docker Compose |
 | Package Management | uv |
-| Testing | Pytest, HTTPX |
+| Testing | Pytest, pytest-asyncio, httpx2 |
 | Code Formatting / Linting | Ruff |
 | Static Type Checking | MyPy |
 
@@ -199,11 +203,15 @@ Examples include:
 Taskhub-SampleApp/
 │
 ├── app/
+│   ├── __init__.py
 │   ├── api/
+│   │   ├── __init__.py
 │   │   ├── dependencies.py
 │   │   ├── openapi.py
 │   │   └── v1/
+│   │       ├── __init__.py
 │   │       ├── endpoints/
+│   │       │   ├── __init__.py
 │   │       │   ├── auth.py
 │   │       │   ├── comments.py
 │   │       │   ├── labels.py
@@ -214,6 +222,7 @@ Taskhub-SampleApp/
 │   │       └── router.py
 │   │
 │   ├── core/
+│   │   ├── __init__.py
 │   │   ├── config.py
 │   │   ├── constants.py
 │   │   ├── database.py
@@ -232,6 +241,7 @@ Taskhub-SampleApp/
 │   │   └── request_logging.py
 │   │
 │   ├── models/
+│   │   ├── __init__.py
 │   │   ├── base.py
 │   │   ├── comment.py
 │   │   ├── enums.py
@@ -242,6 +252,7 @@ Taskhub-SampleApp/
 │   │   └── workspace.py
 │   │
 │   ├── repositories/
+│   │   ├── __init__.py
 │   │   ├── base.py
 │   │   ├── comment.py
 │   │   ├── label.py
@@ -251,6 +262,7 @@ Taskhub-SampleApp/
 │   │   └── workspace.py
 │   │
 │   ├── schemas/
+│   │   ├── __init__.py
 │   │   ├── auth.py
 │   │   ├── base.py
 │   │   ├── comment.py
@@ -262,6 +274,7 @@ Taskhub-SampleApp/
 │   │   └── workspace.py
 │   │
 │   ├── services/
+│   │   ├── __init__.py
 │   │   ├── auth.py
 │   │   ├── comment.py
 │   │   ├── email.py
@@ -276,10 +289,16 @@ Taskhub-SampleApp/
 │
 ├── alembic/
 │   ├── versions/
+│   │   ├── 05386ea537cb_add_unique_label_name_per_project.py
+│   │   ├── 6f44128e9f83_add_unique_email_constraint_to_users.py
+│   │   ├── 8007f1d7c3e6_create_initial_database_schema.py
+│   │   └── 8367cebbb3b8_add_foreign_key_indexes_and_delete_rules.py
 │   ├── env.py
+│   ├── README
 │   └── script.py.mako
 │
 ├── tests/
+│   ├── __init__.py
 │   ├── conftest.py
 │   ├── test_admin_concurrency.py
 │   ├── test_auth.py
@@ -378,13 +397,13 @@ Docker Compose starts the following services:
 | `migrate` | One-shot Alembic migration service |
 | `app` | FastAPI application |
 
-The application waits for PostgreSQL and Redis health checks. The migration service must complete successfully before the API application starts.
+Compose waits for PostgreSQL and Redis health checks and for the migration service to complete before starting the API. The API listens on port 8000 inside the container. `APP_PORT` controls the published host port.
 
 Database migrations are executed through the dedicated migration service. The application does not use `create_all()` to initialize the database schema.
 
 ### 4. Access the Application
 
-Once the services are running:
+Once the services are running with the default `APP_PORT=8000`:
 
 | Resource | URL |
 |---|---|
@@ -478,7 +497,7 @@ Alembic manages database schema changes.
 
 Before running a standalone Alembic command, verify that `.env` points to the intended database.
 
-The application uses `POSTGRES_DB` (default: `taskhub_db`). Standalone Alembic commands use `TASKHUB_DATABASE_URL` if configured; otherwise, they use the application database URL.
+The application uses `POSTGRES_DB` (default `taskhub_db`). Standalone Alembic commands use the `TASKHUB_DATABASE_URL` process environment variable when set and default to the application database URL.
 
 Pytest fixtures use a separate `POSTGRES_TEST_DB` (default: `taskhub_test_db`) and run migrations against it as part of the test workflow. The fixture does not create the test database itself.
 
@@ -554,9 +573,9 @@ The two TLS modes cannot be enabled simultaneously.
 
 The sender skips delivery when no SMTP host is configured. SMTP credentials are read from environment configuration and are not included in API responses or application logs.
 
-Task-assignment notifications are scheduled as FastAPI background tasks. The task write is committed before notification delivery is scheduled.
+After the task write commits, the application attempts cache invalidation and then schedules the email as a FastAPI background task. A cache invalidation failure still allows the email to be scheduled. A failed commit rolls back the task write and skips both post-commit steps.
 
-SMTP delivery failures are logged with the task ID and do not roll back an already committed task assignment.
+Message construction and SMTP delivery failures are logged with the task ID and exception type. The API preserves the successful task assignment response.
 
 ---
 
@@ -590,9 +609,9 @@ Authorization: Bearer <access_token>
 
 ### Authentication Flow
 
-1. A user registers or logs in.
-2. The API verifies the user's credentials.
-3. The API issues an access token and a refresh token.
+1. A new user registers an account.
+2. The user logs in and the API verifies their credentials.
+3. The login endpoint issues an access token and a refresh token.
 4. The client sends the access token when accessing protected endpoints.
 5. The refresh endpoint issues a new token pair when the refresh token is valid.
 6. Logout revokes the refresh token.
@@ -622,6 +641,8 @@ The workspace owner has OWNER access without requiring a separate membership rec
 
 System ADMIN users are resolved as effective OWNERs for workspace access.
 
+An effective OWNER can change another existing member's role between EDITOR and VIEWER. The workspace owner's role and the caller's own role are protected from changes through this endpoint.
+
 ### Authorization Dependencies
 
 The application defines authorization dependencies in `app/api/dependencies.py`.
@@ -643,7 +664,7 @@ Authorization is enforced at the API and service levels to protect resources and
 
 ## API Endpoints
 
-All API endpoints use the `/api/v1` prefix.
+The endpoint tables show paths relative to `API_V1_PREFIX`, which defaults to `/api/v1`. The health check is available separately at `GET /health`.
 
 ### API Overview
 
@@ -652,9 +673,9 @@ All API endpoints use the `/api/v1` prefix.
 | Authentication | Register, login, refresh, logout |
 | Users | Current profile, password change, user administration |
 | Workspaces | Create, list, retrieve, update, delete |
-| Workspace Members | Add, list, remove members |
+| Workspace Members | Add, list, change roles, remove members |
 | Projects | Create, list, retrieve, update, delete |
-| Tasks | Create, list, update, delete, assignment, filtering, pagination |
+| Tasks | Create, list, update, delete, assignment, search, filtering, pagination |
 | Labels | Create, list, retrieve, update, delete, assign, remove |
 | Comments | Create, list, update, delete |
 
@@ -707,8 +728,10 @@ These endpoints require the system ADMIN role.
 |---|---|---|---|
 | POST | `/workspaces/{workspace_id}/members` | Add a workspace member | OWNER |
 | GET | `/workspaces/{workspace_id}/members` | List workspace members | Workspace access |
-| PATCH | `/workspaces/{workspace_id}/members/{user_id}` | Change a workspace member's role | OWNER |
+| PATCH | `/workspaces/{workspace_id}/members/{user_id}` | Change an existing member to EDITOR or VIEWER | OWNER |
 | DELETE | `/workspaces/{workspace_id}/members/{user_id}` | Remove a workspace member | OWNER |
+
+With the default prefix, send `PATCH /api/v1/workspaces/{workspace_id}/members/{user_id}` with a JSON body such as `{"role": "EDITOR"}`. A role of `OWNER` returns `422`. A missing membership returns `404`.
 
 ### Projects
 
@@ -729,6 +752,13 @@ Base path:
 | DELETE | `/workspaces/{workspace_id}/projects/{project_id}` | Delete a project | OWNER / EDITOR |
 
 ### Tasks
+
+| Method | Endpoint | Description | Required Access |
+|---|---|---|---|
+| POST | `/projects/{project_id}/tasks` | Create a task with an optional assignee | OWNER / EDITOR |
+| GET | `/projects/{project_id}/tasks` | List project tasks | Workspace access |
+| PATCH | `/tasks/{task_id}` | Update a task or change its assignment | OWNER / EDITOR |
+| DELETE | `/tasks/{task_id}` | Delete a task | OWNER / EDITOR |
 
 Task listing supports database-level keyword search, filtering, pagination, Redis caching, and eager-loaded label responses.
 
@@ -780,7 +810,7 @@ Authorization is checked before cache access.
 
 Redis failures fall back to PostgreSQL so that cache availability does not become a requirement for reading task lists.
 
-Successful task, label, project, workspace, and workspace-member mutations advance the affected project's cache-generation version after the database transaction commits. Old cache entries expire according to `REDIS_TASK_CACHE_TTL_SECONDS`.
+Task writes, updates or deletions of labels, changes to task-label associations, deletions of projects or workspaces, and workspace member removals register cache invalidation. After a successful commit, the API attempts one version bump per affected project. If a bump fails, invalidation continues for the remaining projects and assignment emails can still be queued. Old cache entries expire according to `REDIS_TASK_CACHE_TTL_SECONDS`.
 
 #### Assignment Notifications
 
@@ -817,7 +847,7 @@ Comment authors are derived from the authenticated user. Clients cannot supply `
 
 System administrators receive effective OWNER-level access through the workspace authorization policy.
 
-VIEWER users can read accessible labels and comments but cannot create, update, assign, or remove them.
+VIEWER users can read accessible labels and comments. Comment authors retain the permissions described below.
 
 #### Label Rules
 
@@ -905,13 +935,13 @@ Examples of application-level errors include:
 - Duplicate email or other resource conflicts.
 - Invalid business operations.
 
-The API documentation includes common error responses for supported endpoints.
+Application errors return a JSON `detail`. Unexpected server errors return a generic `500` response with the request ID, when available. OpenAPI documents errors by endpoint.
 
 ---
 
 ## Request Logging
 
-TaskHub uses Pure ASGI middleware to record request path, response status, processing time, and request ID.
+TaskHub uses pure ASGI middleware to record the HTTP method, request path, response status, processing time, and request ID.
 
 The middleware reuses a valid `X-Request-ID` header or generates a safe request ID, then returns it in the response header.
 
@@ -939,12 +969,14 @@ Logging configuration and Uvicorn access-log suppression run during application 
 
 ## Testing
 
-TaskHub uses Pytest and HTTPX to test API endpoints, business logic, repositories, authorization, middleware, and integrations.
+TaskHub uses Pytest, pytest-asyncio, and FastAPI's TestClient with httpx2 to test API endpoints, business logic, repositories, authorization, middleware, and integrations.
 
 ### Run the Complete Test Suite
 
+Install the development dependencies, start PostgreSQL and Redis, and create the separate test database described below.
+
 ```bash
-uv run pytest -v
+uv run pytest -q
 ```
 
 ### Run a Specific Test File
@@ -975,19 +1007,19 @@ uv run pytest tests/test_projects.py -v
 
 | Test File | Coverage |
 |---|---|
-| `test_auth.py` | Registration, login, token validation, refresh, logout, and password-related behavior |
+| `test_auth.py` | Registration, login, token validation, refresh, logout, current-user profile, and password changes |
 | `test_authorization.py` | Authentication requirements and system/workspace role permissions |
 | `test_admin_concurrency.py` | Concurrent operations that protect the last active administrator |
 | `test_exception_handlers.py` | Application exception responses, status codes, and authentication headers |
 | `test_logging.py` | LOG_LEVEL validation, application logger levels, request IDs, handler preservation, and Uvicorn logging policy |
 | `test_middleware.py` | Request logging, status-based log levels, request IDs, cancellation, and sensitive information protection |
 | `test_openapi.py` | Swagger/ReDoc availability, BearerAuth OpenAPI security scheme, and endpoint response documentation |
-| `test_users.py` | User profile, administration, pagination, and user deletion behavior |
-| `test_workspaces.py` | Workspace CRUD, membership, role permissions, pagination, and deletion behavior |
+| `test_users.py` | User service CRUD, pagination, and conflict handling |
+| `test_workspaces.py` | Workspace CRUD, membership, member role updates and validation, permissions, pagination, and deletion behavior |
 | `test_projects.py` | Project CRUD and workspace-level authorization |
-| `test_tasks.py` | Task CRUD, workspace roles, assignment, validation, filters, pagination, and archived-project rules |
-| `test_task_cache.py` | Redis task-list caching, query canonicalization, version invalidation, and database fallback |
-| `test_task_notifications.py` | Background task-assignment email scheduling and SMTP error handling |
+| `test_tasks.py` | Task CRUD, workspace roles, assignment, validation, search, filters, pagination, cache reads, and archived-project rules |
+| `test_task_cache.py` | Project cache version invalidation, rollback, and Redis failure handling |
+| `test_task_notifications.py` | Post-commit assignment emails, rollback, cache invalidation failures, and SMTP error handling |
 | `test_labels.py` | Label CRUD, task associations, project boundaries, and role permissions |
 | `test_comments.py` | Comment creation, listing, updating, validation, server-assigned authorship, deletion, and workspace-role permissions |
 | `test_repositories.py` | Repository operations |
@@ -995,9 +1027,7 @@ uv run pytest tests/test_projects.py -v
 
 ### Redis Integration Tests
 
-Redis integration tests require a running Redis service.
-
-The integration tests use Redis database **15** to isolate test data from the application's normal Redis database.
+The Redis test fixtures connect to `localhost:6379`. They use database **15** for refresh-token integration tests and database **14** for task-list cache tests.
 
 Run the Redis integration tests:
 
@@ -1005,15 +1035,11 @@ Run the Redis integration tests:
 uv run pytest tests/test_redis_integration.py -v
 ```
 
-Make sure the Redis connection settings in the test environment point to the intended test database.
-
 ### Test Database Configuration
 
 Database-backed pytest fixtures use `POSTGRES_TEST_DB` (default: `taskhub_test_db`) and run Alembic migrations against that database.
 
-Keep the test database separate from the development database selected by `POSTGRES_DB`.
-
-The test fixture does not create the database itself.
+Create the test database before running pytest and grant the configured PostgreSQL user permission to run migrations on it. Keep it separate from the development database selected by `POSTGRES_DB`.
 
 ---
 
@@ -1052,7 +1078,8 @@ Important configuration groups include:
 | Redis | Redis host, port, database, and cache settings |
 | JWT | Secret key and token expiration settings |
 | SMTP | Email server, sender, credentials, and TLS settings |
-| Application | API host, port, and environment settings |
+| Application | Name, version, environment, `API_V1_PREFIX`, and `DEBUG` for local Python runs |
+| Docker Compose | `APP_PORT` for the published API port and `TASKHUB_DEBUG` for container debug mode |
 | Logging | Application log level |
 | Task Cache | Redis task-cache expiration settings |
 

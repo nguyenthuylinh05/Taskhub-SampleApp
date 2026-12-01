@@ -8,7 +8,7 @@ from app.api.dependencies import (
     require_workspace_member,
     require_workspace_owner,
 )
-from app.api.openapi import PROTECTED_API_RESPONSES
+from app.api.openapi import INACTIVE_USER_RESPONSE, PROTECTED_API_RESPONSES
 from app.core.dependencies import PaginationDep, WorkspaceServiceDep
 from app.schemas.workspace import (
     WorkspaceCreate,
@@ -35,11 +35,17 @@ WorkspaceOwnerDep = Annotated[
     Depends(require_workspace_owner),
 ]
 
+WORKSPACE_NOT_FOUND_RESPONSE = {"description": "Workspace not found or inaccessible"}
+WORKSPACE_OWNER_REQUIRED_RESPONSE = {
+    "description": "The user account is inactive or lacks workspace owner access"
+}
+
 
 @router.post(
     "",
     response_model=WorkspaceResponse,
     status_code=status.HTTP_201_CREATED,
+    responses={403: INACTIVE_USER_RESPONSE},
 )
 async def create_workspace(
     data: WorkspaceCreate,
@@ -50,7 +56,11 @@ async def create_workspace(
     return await service.create_workspace(data, current_user)
 
 
-@router.get("", response_model=WorkspaceListResponse)
+@router.get(
+    "",
+    response_model=WorkspaceListResponse,
+    responses={403: INACTIVE_USER_RESPONSE},
+)
 async def get_workspaces(
     current_user: CurrentUserDep,
     service: WorkspaceServiceDep,
@@ -60,7 +70,11 @@ async def get_workspaces(
     return await service.get_workspaces(current_user, pagination)
 
 
-@router.get("/{workspace_id}", response_model=WorkspaceResponse)
+@router.get(
+    "/{workspace_id}",
+    response_model=WorkspaceResponse,
+    responses={403: INACTIVE_USER_RESPONSE, 404: WORKSPACE_NOT_FOUND_RESPONSE},
+)
 async def get_workspace(
     access: WorkspaceMemberDep,
 ) -> WorkspaceResponse:
@@ -71,6 +85,10 @@ async def get_workspace(
 @router.patch(
     "/{workspace_id}",
     response_model=WorkspaceResponse,
+    responses={
+        403: WORKSPACE_OWNER_REQUIRED_RESPONSE,
+        404: WORKSPACE_NOT_FOUND_RESPONSE,
+    },
 )
 async def update_workspace(
     data: WorkspaceUpdate,
@@ -84,6 +102,10 @@ async def update_workspace(
 @router.delete(
     "/{workspace_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        403: WORKSPACE_OWNER_REQUIRED_RESPONSE,
+        404: WORKSPACE_NOT_FOUND_RESPONSE,
+    },
 )
 async def delete_workspace(
     access: WorkspaceOwnerDep,
@@ -97,6 +119,10 @@ async def delete_workspace(
     "/{workspace_id}/members",
     response_model=WorkspaceMemberResponse,
     status_code=status.HTTP_201_CREATED,
+    responses={
+        403: WORKSPACE_OWNER_REQUIRED_RESPONSE,
+        404: {"description": "Workspace or user not found"},
+    },
 )
 async def add_workspace_member(
     data: WorkspaceMemberAdd,
@@ -114,6 +140,7 @@ async def add_workspace_member(
 @router.get(
     "/{workspace_id}/members",
     response_model=list[WorkspaceMemberResponse],
+    responses={403: INACTIVE_USER_RESPONSE, 404: WORKSPACE_NOT_FOUND_RESPONSE},
 )
 async def get_workspace_members(
     access: WorkspaceMemberDep,
@@ -126,6 +153,10 @@ async def get_workspace_members(
 @router.delete(
     "/{workspace_id}/members/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        403: WORKSPACE_OWNER_REQUIRED_RESPONSE,
+        404: {"description": "Workspace or member not found"},
+    },
 )
 async def remove_workspace_member(
     user_id: int,

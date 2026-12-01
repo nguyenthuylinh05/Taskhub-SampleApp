@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Response, status
 
 from app.api.dependencies import CurrentUserDep
-from app.api.openapi import PROTECTED_API_RESPONSES
+from app.api.openapi import INACTIVE_USER_RESPONSE, PROTECTED_API_RESPONSES
 from app.core.dependencies import LabelServiceDep, PaginationDep
 from app.schemas.label import (
     LabelCreate,
@@ -45,6 +45,7 @@ async def create_label(
     description="List project labels for an accessible workspace member.",
     responses={
         401: {"description": "Not authenticated"},
+        403: INACTIVE_USER_RESPONSE,
         404: {"description": "Project or workspace not found"},
     },
 )
@@ -64,6 +65,7 @@ async def get_labels(
     summary="Get a label",
     responses={
         401: {"description": "Not authenticated"},
+        403: INACTIVE_USER_RESPONSE,
         404: {"description": "Label, project, or workspace not found"},
     },
 )

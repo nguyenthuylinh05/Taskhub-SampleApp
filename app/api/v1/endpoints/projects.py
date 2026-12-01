@@ -7,7 +7,7 @@ from app.api.dependencies import (
     require_workspace_editor,
     require_workspace_member,
 )
-from app.api.openapi import PROTECTED_API_RESPONSES
+from app.api.openapi import INACTIVE_USER_RESPONSE, PROTECTED_API_RESPONSES
 from app.core.dependencies import ProjectServiceDep
 from app.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
 
@@ -53,6 +53,7 @@ async def create_project(
     response_model=list[ProjectResponse],
     summary="List projects in a workspace",
     responses={
+        403: INACTIVE_USER_RESPONSE,
         404: {"description": "Workspace not found"},
     },
 )
@@ -70,6 +71,7 @@ async def get_projects(
     response_model=ProjectResponse,
     summary="Get a project",
     responses={
+        403: INACTIVE_USER_RESPONSE,
         404: {"description": "Project or workspace not found"},
     },
 )

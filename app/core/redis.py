@@ -99,13 +99,7 @@ async def increment_task_list_cache_version(project_id: int) -> None:
     """Advance a project cache generation after a successful database commit."""
 
     version_key = f"task-list:project:{project_id}:version"
-    try:
-        await redis_client.incr(version_key)
-    except Exception:
-        logger.exception(
-            "Redis task-list cache invalidation failed for project_id=%s",
-            project_id,
-        )
+    await redis_client.incr(version_key)
 
 
 async def get_task_list_cached_response(cache_key: str) -> str | None:

@@ -3,11 +3,9 @@ from typing import Annotated
 import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import TokenType
-from app.core.database import get_db_session
-from app.core.dependencies import WorkspaceRepositoryDep
+from app.core.dependencies import DatabaseSessionDep, WorkspaceRepositoryDep
 from app.core.exceptions import (
     InactiveUser,
     InvalidCredentials,
@@ -36,7 +34,7 @@ async def get_current_user(
         HTTPAuthorizationCredentials,
         Depends(bearer_scheme),
     ],
-    session: Annotated[AsyncSession, Depends(get_db_session)],
+    session: DatabaseSessionDep,
 ) -> User:
     """Get the authenticated active user from an access token."""
 

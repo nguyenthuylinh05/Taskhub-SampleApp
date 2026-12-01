@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Query, Response, status
 
 from app.api.dependencies import CurrentUserDep
-from app.api.openapi import PROTECTED_API_RESPONSES
+from app.api.openapi import INACTIVE_USER_RESPONSE, PROTECTED_API_RESPONSES
 from app.core.constants import TASK_SEARCH_MAX_LENGTH
 from app.core.dependencies import PaginationDep, TaskServiceDep
 from app.models.enums import TaskPriority, TaskStatus
@@ -59,6 +59,7 @@ async def create_task(
     summary="List tasks in a project",
     responses={
         401: {"description": "Not authenticated"},
+        403: INACTIVE_USER_RESPONSE,
         404: {"description": "Project or workspace not found"},
     },
 )

@@ -20,6 +20,7 @@ from app.repositories.user import UserRepository
 from app.repositories.workspace import WorkspaceRepository
 from app.schemas.pagination import Pagination
 from app.schemas.workspace import (
+    AssignableWorkspaceRole,
     WorkspaceCreate,
     WorkspaceListResponse,
     WorkspaceMemberResponse,
@@ -193,24 +194,13 @@ class WorkspaceService:
         workspace: Workspace,
         current_user: User,
         user_id: int,
-        role: WorkspaceRole,
+        role: AssignableWorkspaceRole,
     ) -> WorkspaceMemberResponse:
-        if role == WorkspaceRole.OWNER:
-            raise InvalidOperation(WORKSPACE_OWNER_ROLE_INVALID)
-
         if workspace.owner_id == user_id:
             raise InvalidOperation(WORKSPACE_OWNER_ROLE_CANNOT_BE_CHANGED)
 
         if current_user.id == user_id:
             raise InvalidOperation(WORKSPACE_CANNOT_CHANGE_OWN_ROLE)
-
-        existing_role = await self.workspace_repository.get_member(
-            workspace.id,
-            user_id,
-        )
-
-        if existing_role is None:
-            raise NotFoundException(WORKSPACE_MEMBER_NOT_FOUND)
 
         updated = await self.workspace_repository.update_member_role(
             workspace.id,

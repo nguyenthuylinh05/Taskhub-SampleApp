@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import Field, PositiveInt, field_validator
 
@@ -56,8 +57,11 @@ class WorkspaceMemberAdd(BaseSchema):
     role: WorkspaceRole = WorkspaceRole.VIEWER
 
 
+AssignableWorkspaceRole = Literal[WorkspaceRole.EDITOR, WorkspaceRole.VIEWER]
+
+
 class WorkspaceMemberRoleUpdate(BaseSchema):
-    role: WorkspaceRole
+    role: AssignableWorkspaceRole
 
 
 class WorkspaceMemberResponse(BaseSchema):

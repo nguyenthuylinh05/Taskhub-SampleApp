@@ -1,13 +1,14 @@
 """Business logic for task operations."""
 
 import json
+from functools import partial
 
 from fastapi import BackgroundTasks
 from pydantic import ValidationError
 
 from app.core.config import REDIS_TASK_CACHE_TTL_SECONDS, get_settings
 from app.core.database import (
-    invalidate_registered_project_cache_versions,
+    register_after_commit,
     register_project_cache_invalidation,
 )
 from app.core.exceptions import (
@@ -118,27 +119,28 @@ class TaskService:
 
         return assignee
 
-    async def _schedule_assignment_notification_after_commit(
+    def _schedule_assignment_notification_after_commit(
         self,
         background_tasks: BackgroundTasks,
         task: TaskResponse,
         project_name: str,
         assignee: User,
     ) -> None:
-        """Commit the assignment before registering its background email."""
+        """Enqueue the assignment email once the request transaction commits."""
 
         if not get_settings().EMAIL_NOTIFICATIONS_ENABLED:
             return
 
-        session = self.task_repository.session
-        await session.commit()
-        await invalidate_registered_project_cache_versions(session)
-        background_tasks.add_task(
-            send_task_assignment_email,
-            recipient_email=assignee.email,
-            task_title=task.title,
-            project_name=project_name,
-            task_id=task.id,
+        register_after_commit(
+            self.task_repository.session,
+            partial(
+                background_tasks.add_task,
+                send_task_assignment_email,
+                recipient_email=assignee.email,
+                task_title=task.title,
+                project_name=project_name,
+                task_id=task.id,
+            ),
         )
 
     async def _get_task_project_and_workspace(
@@ -190,7 +192,7 @@ class TaskService:
         )
         response = await self._get_task_response(task.id)
         if assignee is not None:
-            await self._schedule_assignment_notification_after_commit(
+            self._schedule_assignment_notification_after_commit(
                 background_tasks,
                 response,
                 project.name,
@@ -305,7 +307,7 @@ class TaskService:
         )
         response = await self._get_task_response(updated_task.id)
         if new_assignee is not None:
-            await self._schedule_assignment_notification_after_commit(
+            self._schedule_assignment_notification_after_commit(
                 background_tasks,
                 response,
                 project.name,

@@ -26,7 +26,7 @@ from app.services.workspace import WorkspaceService
 
 DatabaseSessionDep = Annotated[
     AsyncSession,
-    Depends(get_db_session),
+    Depends(get_db_session, scope="function"),
 ]
 
 

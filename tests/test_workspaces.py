@@ -5,6 +5,7 @@ from uuid import uuid4
 import anyio
 import pytest
 from app.core.config import settings
+from app.core.messages import WORKSPACE_MEMBER_NOT_FOUND
 from app.models import Workspace
 from app.models.workspace import workspace_members
 from fastapi.testclient import TestClient
@@ -868,14 +869,12 @@ def test_change_member_role_validation_and_permissions(
     )
 
     # Cannot assign OWNER role.
-    assert (
-        client.patch(
-            f"/api/v1/workspaces/{workspace_id}/members/{editor['id']}",
-            headers=auth_headers(owner_token),
-            json={"role": "OWNER"},
-        ).status_code
-        == 400
+    invalid_role = client.patch(
+        f"/api/v1/workspaces/{workspace_id}/members/{editor['id']}",
+        headers=auth_headers(owner_token),
+        json={"role": "OWNER"},
     )
+    assert invalid_role.status_code == 422
 
     # Cannot change the workspace owner's role.
     assert (
@@ -898,14 +897,13 @@ def test_change_member_role_validation_and_permissions(
     )
 
     # Non-existent member returns 404.
-    assert (
-        client.patch(
-            f"/api/v1/workspaces/{workspace_id}/members/999999",
-            headers=auth_headers(owner_token),
-            json={"role": "EDITOR"},
-        ).status_code
-        == 404
+    missing_member = client.patch(
+        f"/api/v1/workspaces/{workspace_id}/members/999999",
+        headers=auth_headers(owner_token),
+        json={"role": "EDITOR"},
     )
+    assert missing_member.status_code == 404
+    assert WORKSPACE_MEMBER_NOT_FOUND in missing_member.text
 
 
 def test_demoting_editor_to_viewer_preserves_existing_task_assignee_but_blocks_new(

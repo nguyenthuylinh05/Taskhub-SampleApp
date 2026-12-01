@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from app.api.openapi import PUBLIC_API_RESPONSES
+from app.api.openapi import INACTIVE_USER_RESPONSE, PUBLIC_API_RESPONSES
 from app.core.dependencies import AuthServiceDep
 from app.schemas.auth import (
     LoginRequest,
@@ -40,7 +40,10 @@ async def register(
     response_model=TokenResponse,
     summary="Log in",
     description="Validate credentials and issue an access token and refresh token.",
-    responses={401: {"description": "Email or password is invalid"}},
+    responses={
+        401: {"description": "Email or password is invalid"},
+        403: INACTIVE_USER_RESPONSE,
+    },
 )
 async def login(
     data: LoginRequest,
@@ -56,7 +59,10 @@ async def login(
     response_model=TokenResponse,
     summary="Refresh authentication tokens",
     description="Rotate a valid refresh token and issue a new token pair.",
-    responses={401: {"description": "Refresh token is invalid or revoked"}},
+    responses={
+        401: {"description": "Refresh token is invalid or revoked"},
+        403: INACTIVE_USER_RESPONSE,
+    },
 )
 async def refresh(
     data: RefreshRequest,

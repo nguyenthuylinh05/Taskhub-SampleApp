@@ -1,7 +1,11 @@
 from fastapi import APIRouter, Depends, Response, status
 
 from app.api.dependencies import CurrentUserDep, require_admin
-from app.api.openapi import PROTECTED_API_RESPONSES
+from app.api.openapi import (
+    ADMIN_REQUIRED_RESPONSE,
+    INACTIVE_USER_RESPONSE,
+    PROTECTED_API_RESPONSES,
+)
 from app.core.dependencies import AuthServiceDep, PaginationDep, UserServiceDep
 from app.schemas.user import (
     ChangePasswordRequest,
@@ -19,7 +23,11 @@ router = APIRouter(
 )
 
 
-@router.get("/me", response_model=UserResponse)
+@router.get(
+    "/me",
+    response_model=UserResponse,
+    responses={403: INACTIVE_USER_RESPONSE},
+)
 async def get_current_user_profile(
     current_user: CurrentUserDep,
 ) -> UserResponse:
@@ -31,6 +39,7 @@ async def get_current_user_profile(
     "/me/change-password",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Change current user's password",
+    responses={403: INACTIVE_USER_RESPONSE},
 )
 async def change_current_user_password(
     data: ChangePasswordRequest,
@@ -43,7 +52,11 @@ async def change_current_user_password(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.patch("/me", response_model=UserResponse)
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+    responses={403: INACTIVE_USER_RESPONSE, 404: {"description": "User not found"}},
+)
 async def update_current_user_profile(
     user_data: UserProfileUpdate,
     current_user: CurrentUserDep,
@@ -61,6 +74,7 @@ async def update_current_user_profile(
     dependencies=[Depends(require_admin)],
     response_model=UserListResponse,
     summary="List users",
+    responses={403: ADMIN_REQUIRED_RESPONSE},
 )
 async def get_users(
     user_service: UserServiceDep,
@@ -79,6 +93,7 @@ async def get_users(
     response_model=UserResponse,
     summary="Get a user by ID",
     responses={
+        403: ADMIN_REQUIRED_RESPONSE,
         404: {"description": "User not found"},
     },
 )
@@ -97,6 +112,7 @@ async def get_user(
     dependencies=[Depends(require_admin)],
     summary="Create a user",
     responses={
+        403: ADMIN_REQUIRED_RESPONSE,
         409: {"description": "Email is already registered"},
     },
 )
@@ -114,6 +130,7 @@ async def create_user(
     dependencies=[Depends(require_admin)],
     summary="Update a user",
     responses={
+        403: ADMIN_REQUIRED_RESPONSE,
         404: {"description": "User not found"},
         409: {"description": "Email is already registered or update conflicts"},
     },
@@ -136,6 +153,7 @@ async def update_user(
     dependencies=[Depends(require_admin)],
     summary="Delete a user",
     responses={
+        403: ADMIN_REQUIRED_RESPONSE,
         404: {"description": "User not found"},
         409: {"description": "User cannot be deleted"},
     },

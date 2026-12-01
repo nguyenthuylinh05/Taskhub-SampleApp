@@ -6,9 +6,12 @@ ApiResponses = dict[int | str, dict[str, Any]]
 
 PROTECTED_API_RESPONSES: ApiResponses = {
     401: {"description": "Missing, invalid, or expired access token"},
-    403: {"description": "Authenticated user lacks permission for this operation"},
-    404: {"description": "Requested resource was not found or is inaccessible"},
     500: {"description": "Unexpected server error"},
+}
+
+INACTIVE_USER_RESPONSE = {"description": "Authenticated user account is inactive"}
+ADMIN_REQUIRED_RESPONSE = {
+    "description": "The user account is inactive or lacks system administrator access"
 }
 
 PUBLIC_API_RESPONSES: ApiResponses = {

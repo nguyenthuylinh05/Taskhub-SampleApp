@@ -9,7 +9,7 @@ description = "TaskHub - Task Management API"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.111.0",
+    "fastapi>=0.121.0",
     "pydantic-settings>=2.16.2",
     "email-validator>=2.3.0",
     "uvicorn[standard]>=0.30.0",

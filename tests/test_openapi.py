@@ -53,3 +53,32 @@ def test_comment_delete_documentation_matches_current_permissions() -> None:
     assert "workspace OWNER" in operation["description"]
     assert "system ADMIN" in operation["description"]
     assert "cannot delete another user's comment" in operation["description"]
+
+
+def test_resource_errors_are_documented_on_applicable_operations() -> None:
+    paths = app.openapi()["paths"]
+    me = paths["/api/v1/users/me"]["get"]["responses"]
+    workspaces = paths["/api/v1/workspaces"]
+    workspace = paths["/api/v1/workspaces/{workspace_id}"]
+    admin_users = paths["/api/v1/users/"]
+
+    assert "inactive" in me["403"]["description"]
+    assert "404" not in me
+    for method in ("get", "post"):
+        assert "404" not in workspaces[method]["responses"]
+        assert "404" not in admin_users[method]["responses"]
+    assert "404" in workspace["get"]["responses"]
+    assert {"403", "404"} <= workspace["patch"]["responses"].keys()
+    assert "403" not in paths["/api/v1/auth/register"]["post"]["responses"]
+
+
+def test_workspace_role_update_documents_assignable_roles_and_errors() -> None:
+    schema = app.openapi()
+    path = "/api/v1/workspaces/{workspace_id}/members/{user_id}"
+    operation = schema["paths"][path]["patch"]
+    request = operation["requestBody"]["content"]["application/json"]["schema"]
+    component_name = request["$ref"].rsplit("/", 1)[-1]
+    role = schema["components"]["schemas"][component_name]["properties"]["role"]
+
+    assert set(role["enum"]) == {"EDITOR", "VIEWER"}
+    assert {"400", "401", "403", "404", "422"} <= operation["responses"].keys()
